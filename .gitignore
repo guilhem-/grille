@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.cache.pkl
+*.vec
+*.vec.gz
+*.zip
+*.tsv
+test_vectors.*
