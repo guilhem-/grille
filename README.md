@@ -18,8 +18,12 @@ cd grille
 # Telecharger le lexique
 curl -LO http://www.lexique.org/databases/Lexique383/Lexique383.zip
 unzip Lexique383.zip Lexique383.tsv
+```
 
-# (Optionnel) Pour le mode thematique, telecharger les vecteurs fastText
+Les vecteurs fastText (~1.3 Go) pour le mode thematique sont telecharges automatiquement
+a la premiere utilisation de `--theme`. Vous pouvez aussi les telecharger a l'avance :
+
+```bash
 python3 download_vectors.py
 ```
 
@@ -34,11 +38,17 @@ python3 main.py -s 10
 # Grille 13x13 avec graine reproductible
 python3 main.py -s 13 --seed 42 -v
 
-# Grille thematique
-python3 main.py -s 10 --theme MER --vectors cc.fr.300.vec.gz
+# Grille thematique (telecharge les vecteurs automatiquement si absents)
+python3 main.py -s 10 --theme MER
+
+# Idem, sans question interactive (pour scripts/CI)
+python3 main.py -s 10 --theme MER --download-vectors
 
 # Grille avec mots imposes + theme
-python3 main.py -s 10 --contains PAIN VIN FROMAGE --theme NOURRITURE --vectors cc.fr.300.vec.gz
+python3 main.py -s 10 --contains PAIN VIN FROMAGE --theme NOURRITURE
+
+# Sortie HTML interactive avec definitions generees par LLM
+python3 main.py -s 10 --theme MER --html
 ```
 
 ## Options
@@ -51,8 +61,13 @@ python3 main.py -s 10 --contains PAIN VIN FROMAGE --theme NOURRITURE --vectors c
 | `--min-freq F` | Frequence minimale des mots (defaut: 1.0) |
 | `--theme MOT` | Mot theme pour le mode semantique |
 | `--vectors FILE` | Fichier de vecteurs (.vec ou .vec.gz) |
+| `--download-vectors` | Telecharger les vecteurs sans confirmation |
 | `--theme-weight W` | Poids semantique 0.0-1.0 (defaut: 0.7) |
 | `--contains MOT...` | Mot(s) a inclure obligatoirement |
+| `--html` | Generer une page HTML interactive dans output/ |
+| `--llm-model MODEL` | Modele LLM pour les definitions (defaut: gpt-4.1-mini) |
+| `--llm-api-key KEY` | Cle API LLM (defaut: $OPENAI_API_KEY ou .env) |
+| `--reasoning-effort` | Niveau de raisonnement : none, low, medium, high, xhigh |
 | `-v` | Afficher la liste des mots |
 | `-o FILE` | Exporter dans un fichier |
 
