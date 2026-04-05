@@ -221,3 +221,68 @@ python main.py --size 13 --output grille.txt
 | Lexique trop restreint après filtrage | Grilles impossibles | Garder les mots rares comme dernier recours (fréquence > 0) |
 | Backtracking explosif sur grandes grilles | Timeout | Forward checking agressif + propagation singleton + limite de backtracks |
 | Mots de 2 lettres trop nombreux | Qualité basse | Pénaliser les templates avec trop de slots courts |
+
+---
+
+## 10. Éditeur interactif (`editor.html`)
+
+### 10.1 Vérification de faisabilité en arrière-plan (worker)
+
+Lorsque le panneau de suggestions affiche des mots candidats pour le slot sélectionné, un **web worker** évalue en arrière-plan si chaque mot candidat permet de compléter la grille (c'est-à-dire que chaque mot croisé conserve au moins une solution valide dans le lexique).
+
+#### Comportement visuel
+
+| État du mot candidat | Style |
+|---|---|
+| En attente d'évaluation | Normal (aucun style) |
+| En cours d'évaluation | *Italique* |
+| Faisable (les croisements ont tous au moins 1 solution) | **Gras** |
+| Infaisable (au moins un croisement sans solution) | ~~Barré~~ |
+
+L'évaluation procède mot par mot dans l'ordre de la liste. Le mot en cours d'évaluation est affiché en italique. Une fois évalué, il passe en gras (faisable) ou barré (infaisable), puis le worker passe au mot suivant.
+
+#### Adaptation au changement de sélection
+
+Quand l'utilisateur change de slot sélectionné (changement de cellule focus ou de direction) :
+1. Le worker en cours est **annulé** (ou son résultat ignoré).
+2. Une nouvelle évaluation démarre pour la nouvelle liste de candidats.
+
+Cela garantit que les ressources CPU sont toujours consacrées au slot actif.
+
+#### Algorithme de vérification
+
+Pour chaque mot candidat W du slot sélectionné S :
+1. Simuler l'affectation de W à S (fixer les lettres de W dans les cellules du slot).
+2. Pour chaque slot croisé T qui intersecte S :
+   - Calculer le domaine de T en appliquant les contraintes de lettres déjà connues (lettres existantes + lettre imposée par W à la position de croisement).
+   - Si le domaine de T est vide → W est **infaisable**, arrêter et passer au suivant.
+3. Si tous les croisements conservent un domaine non-vide → W est **faisable**.
+
+### 10.2 Génération intelligente de mots plus courts (avec cases noires)
+
+Actuellement, les suggestions de mots plus courts proposent uniquement des mots commençant au début du slot (mot + ■) ou finissant à la fin du slot (■ + mot).
+
+La nouvelle logique prend en compte **la position du curseur et les lettres déjà définies** pour placer la case noire de façon pertinente :
+
+#### Principe
+
+Au lieu de toujours proposer `MOT■` (noir à droite/en bas) et `■MOT` (noir à gauche/en haut), on identifie les **segments définis contigus autour de la position courante** du curseur.
+
+#### Algorithme
+
+Soit un slot de longueur L, le curseur en position `p` (0-indexed dans le slot), et les lettres connues `K[0..L-1]` (vide si non défini) :
+
+1. **Trouver les bornes du segment défini autour de `p`** :
+   - `left` = la position la plus à gauche depuis `p` telle que toutes les positions entre `left` et `p` sont soit définies (lettre existante) soit la position `p` elle-même.
+   - `right` = idem vers la droite.
+   - Étendre `left` et `right` pour inclure les positions consécutives déjà définies adjacentes à `p`.
+
+2. **Générer les sous-slots candidats** :
+   - Pour chaque longueur `subL` de 2 à L-1 :
+     - Proposer un sous-slot uniquement si la case noire tombe sur une position **non définie** (pas de lettre existante).
+     - Le sous-slot doit inclure la position courante `p` du curseur.
+     - La case noire est placée juste après la dernière position du sous-slot (côté droit) ou juste avant la première position (côté gauche), à condition que cette position soit vide.
+
+3. **Filtrer** : ne proposer que les sous-slots dont la case noire est adjacente à une zone non définie, pas au milieu de lettres existantes.
+
+Cela évite de proposer `■MOT` quand les premières lettres du slot sont déjà remplies (car placer un noir là écraserait du contenu), et favorise les coupures aux frontières naturelles entre zones remplies et zones vides.

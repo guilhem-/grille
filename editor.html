@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Editeur de Mots Croisés</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #f5f0eb; color: #2c2c2c;
+  padding: 16px; display: flex; flex-direction: column; align-items: center;
+}
+h1 { font-size: 1.4em; margin-bottom: 12px; letter-spacing: .04em; }
+
+/* ── Toolbar ── */
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+  justify-content: center; max-width: 900px;
+}
+.tool-group {
+  display: flex; gap: 4px; align-items: center;
+  background: #e8e3de; border-radius: 6px; padding: 4px 8px;
+}
+.tool-group label { font-size: .85em; font-weight: 600; margin-right: 4px; }
+.tool-group select, .tool-group input[type=number] {
+  width: 55px; padding: 3px 4px; border: 1px solid #aaa; border-radius: 4px;
+  font-size: .85em;
+}
+button {
+  background: #3a3a8a; color: #fff; border: none; padding: 6px 14px;
+  border-radius: 5px; font-size: .82em; cursor: pointer; white-space: nowrap;
+}
+button:hover { background: #4e4ea8; }
+button:active { background: #6464c0; }
+button.active { background: #2a7a2a; }
+button.toggle { background: #666; }
+button.toggle.on { background: #2a7a2a; }
+button.danger { background: #a03030; }
+button.danger:hover { background: #c04040; }
+
+/* ── Grid ── */
+.grid-container { margin-bottom: 16px; }
+table.grid { border-collapse: collapse; border: 2.5px solid #1a1a1a; user-select: none; }
+table.grid td {
+  width: 44px; height: 44px; border: 1px solid #555;
+  position: relative; padding: 0; cursor: pointer;
+}
+table.grid td.black { background: #1a1a1a; }
+table.grid td.black-preview { background: rgba(0,0,0,.25); }
+table.grid td .clue-num {
+  position: absolute; top: 1px; left: 2px; font-size: 10px;
+  font-weight: 700; color: #444; pointer-events: none; z-index: 1;
+}
+table.grid td input {
+  width: 100%; height: 100%; border: none; background: transparent;
+  text-align: center; font-size: 22px; font-weight: 600;
+  text-transform: uppercase; outline: none; caret-color: #b44;
+}
+table.grid td input:focus { background: #e8e0f8; }
+table.grid td.highlight-word { background: #d8d0f0; }
+table.grid td.error-isolated { background: #ffe0b0; }
+table.grid td.error-duplicate { background: #fdd; }
+table.grid td.error-disconnected { background: #fbb; }
+
+/* ── Definitions ── */
+.definitions {
+  display: flex; gap: 30px; max-width: 900px; width: 100%; flex-wrap: wrap;
+  margin-top: 12px;
+}
+.def-column { flex: 1; min-width: 280px; }
+.def-column h2 {
+  font-size: 1em; margin-bottom: 10px;
+  border-bottom: 2px solid #3a3a8a; padding-bottom: 3px;
+}
+.clue-row { margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.clue-row .num { font-weight: 700; color: #3a3a8a; min-width: 28px; }
+.clue-row .word-hint { font-size: .78em; color: #888; min-width: 80px; }
+.clue-row .def-input {
+  flex: 1; border: none; border-bottom: 1px solid #ccc; background: transparent;
+  font-size: .88em; padding: 2px 4px; outline: none; font-family: inherit;
+}
+.clue-row .def-input:focus { border-bottom-color: #3a3a8a; }
+.clue-row.highlight-clue { background: #e8e0f8; border-radius: 4px; }
+
+.status-bar {
+  margin-top: 12px; font-size: .82em; color: #666; text-align: center;
+}
+
+@media (max-width: 600px) {
+  table.grid td { width: 34px; height: 34px; }
+  table.grid td input { font-size: 17px; }
+  table.grid td .clue-num { font-size: 8px; }
+  .definitions { flex-direction: column; gap: 16px; }
+  .toolbar { font-size: .8em; }
+  .solver-panel { width: 100%; }
+}
+
+/* ── Solver Panel ── */
+.main-layout {
+  display: flex; gap: 20px; align-items: flex-start;
+  flex-wrap: wrap; justify-content: center; margin-bottom: 16px;
+}
+.solver-panel {
+  width: 280px; max-height: 520px; display: flex;
+  flex-direction: column; background: #fff;
+  border: 1px solid #ccc; border-radius: 8px; overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,.08);
+}
+.solver-panel.hidden { display: none; }
+.solver-panel-header {
+  padding: 10px 12px; background: #3a3a8a; color: #fff;
+  font-size: .9em; font-weight: 600;
+}
+.solver-panel-pattern {
+  padding: 8px 12px; background: #f0eef5; font-family: monospace;
+  font-size: 1.2em; letter-spacing: 3px; text-align: center;
+}
+.solver-panel-count {
+  padding: 5px 12px; font-size: .8em; color: #666;
+  border-bottom: 1px solid #ddd;
+}
+.suggestions-list { flex: 1; overflow-y: auto; max-height: 380px; }
+.suggestion-item {
+  padding: 5px 12px; cursor: pointer; font-size: .88em;
+  font-family: monospace; border-bottom: 1px solid #f0f0f0;
+  transition: background .1s;
+}
+.suggestion-item:hover { background: #e8e0f8; }
+.suggestion-item.only-one { background: #d4f5d4; font-weight: 600; }
+.suggestion-separator {
+  padding: 6px 12px; font-size: .78em; color: #777;
+  background: #f0eef5; text-align: center; font-weight: 600;
+  border-bottom: 1px solid #ddd; letter-spacing: 1px;
+}
+.suggestion-item.sub { color: #555; font-size: .84em; }
+.suggestion-item.evaluating { font-style: italic; }
+.suggestion-item.feasible { font-weight: 700; }
+.suggestion-item.infeasible { text-decoration: line-through; color: #aaa; }
+
+.sp-definition {
+  padding: 6px 12px; font-size: .82em; color: #444;
+  background: #faf8f0; border-bottom: 1px solid #ddd;
+  line-height: 1.4;
+}
+.sp-definition.hidden { display: none; }
+.sp-definition a { color: #3a3a8a; text-decoration: none; font-size: .9em; }
+.sp-definition a:hover { text-decoration: underline; }
+.sp-definition .def-text { font-style: italic; }
+
+.stats-bar {
+  margin-top: 4px; font-size: .78em; color: #888; text-align: center;
+}
+.stats-bar .quality { font-weight: 700; }
+.stats-bar .quality.excellent { color: #2a7a2a; }
+.stats-bar .quality.good { color: #5a8a2a; }
+.stats-bar .quality.ok { color: #aa8a2a; }
+.stats-bar .quality.high { color: #a03030; }
+
+button:disabled { opacity: .5; cursor: default; }
+
+/* ── Modal dialog ── */
+.modal-overlay {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,.45); z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.modal-overlay.hidden { display: none; }
+.modal {
+  background: #fff; border-radius: 10px; padding: 24px 28px;
+  min-width: 360px; max-width: 480px; box-shadow: 0 8px 32px rgba(0,0,0,.25);
+  font-size: .92em;
+}
+.modal h3 { margin-bottom: 16px; font-size: 1.1em; color: #3a3a8a; }
+.modal label { display: block; font-weight: 600; margin: 10px 0 4px; font-size: .88em; }
+.modal input, .modal select {
+  width: 100%; padding: 7px 10px; border: 1px solid #bbb; border-radius: 5px;
+  font-size: .9em; font-family: inherit;
+}
+.modal input:focus, .modal select:focus { border-color: #3a3a8a; outline: none; }
+.modal .hint { font-size: .78em; color: #888; margin-top: 2px; }
+.modal .btn-row { display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end; }
+.modal .btn-row button { padding: 8px 20px; font-size: .9em; }
+.modal .btn-row button.secondary { background: #888; }
+.modal .btn-row button.secondary:hover { background: #999; }
+.modal .progress { margin-top: 12px; font-size: .85em; color: #3a3a8a; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Editeur de Mots Croisés</h1>
+
+<div class="toolbar">
+  <div class="tool-group">
+    <label>Taille</label>
+    <input type="number" id="size-input" min="3" max="15" value="10">
+    <button onclick="newGrid()">Nouvelle</button>
+  </div>
+  <div class="tool-group">
+    <button id="sym-btn" class="toggle on" onclick="toggleSymmetry()">Symétrie 180°</button>
+  </div>
+  <div class="tool-group">
+    <button id="mode-black" class="active" onclick="setMode('black')">Cases noires</button>
+    <button id="mode-letter" onclick="setMode('letter')">Lettres</button>
+  </div>
+  <div class="tool-group">
+    <button onclick="lockSolution()" id="lock-btn">Verrouiller solution</button>
+    <button class="danger" onclick="clearLetters()">Effacer lettres</button>
+    <button id="show-btn">Voir solution</button>
+  </div>
+  <div class="tool-group">
+    <button onclick="exportHTML()">Exporter HTML</button>
+    <button onclick="exportJSON()">Exporter JSON</button>
+    <button onclick="importJSON()">Importer JSON</button>
+    <input type="file" id="import-file" accept=".json" style="display:none">
+  </div>
+  <div class="tool-group">
+    <label>Lexique</label>
+    <button onclick="document.getElementById('lex-file').click()">Charger TSV</button>
+    <input type="file" id="lex-file" accept=".tsv,.txt" style="display:none">
+    <span id="lex-status" style="font-size:.8em;color:#888">Non chargé</span>
+  </div>
+  <div class="tool-group">
+    <label>Fréq. min</label>
+    <input type="number" id="min-freq-input" min="0" step="0.5" value="1.0" style="width:55px" onchange="onMinFreqChange()">
+  </div>
+  <div class="tool-group">
+    <button onclick="solveFullGrid()" id="solve-btn">Résoudre</button>
+    <button onclick="solveWithBlacksUI()" id="solve-blacks-btn">Résoudre + noires</button>
+    <button onclick="cancelSolver()" id="cancel-solve-btn" style="display:none" class="danger">Stop</button>
+  </div>
+  <div class="tool-group">
+    <button onclick="showDefModal()">Générer définitions</button>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="def-modal">
+  <div class="modal">
+    <h3>Générer les définitions via LLM</h3>
+    <label for="llm-api-key">Clé API (OpenAI-compatible)</label>
+    <input type="password" id="llm-api-key" placeholder="sk-...">
+    <div class="hint">Stockée uniquement dans cette session</div>
+    <label for="llm-base-url">URL de base</label>
+    <input type="text" id="llm-base-url" value="https://api.openai.com">
+    <label for="llm-model">Modèle</label>
+    <input type="text" id="llm-model" value="gpt-4.1-mini">
+    <label for="llm-reasoning">Raisonnement (modèles o1/o3/o4)</label>
+    <select id="llm-reasoning">
+      <option value="none">none</option>
+      <option value="low">low</option>
+      <option value="medium" selected>medium</option>
+      <option value="high">high</option>
+    </select>
+    <div class="hint">Ignoré pour les modèles non-reasoning</div>
+    <div class="progress hidden" id="def-progress"></div>
+    <div class="btn-row">
+      <button class="secondary" onclick="hideDefModal()">Annuler</button>
+      <button id="def-generate-btn" onclick="generateDefinitions()">Générer</button>
+    </div>
+  </div>
+</div>
+
+<div class="main-layout">
+  <div class="grid-container">
+    <table class="grid" id="grid"></table>
+  </div>
+  <div class="solver-panel hidden" id="solver-panel">
+    <div class="solver-panel-header" id="sp-header">Suggestions</div>
+    <div class="solver-panel-pattern" id="sp-pattern"></div>
+    <div class="solver-panel-count" id="sp-count"></div>
+    <div class="sp-definition hidden" id="sp-definition"></div>
+    <div class="suggestions-list" id="sp-list"></div>
+  </div>
+</div>
+
+<div class="status-bar" id="status"></div>
+<div class="stats-bar" id="stats"></div>
+
+<div class="definitions">
+  <div class="def-column" id="def-h"><h2>Horizontalement &rarr;</h2></div>
+  <div class="def-column" id="def-v"><h2>Verticalement &darr;</h2></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════
+let SIZE = 10;
+let BLACK = [];
+let LETTERS = [];
+let SOLUTION = null;
+let SYMMETRY = true;
+let MODE = 'black'; // 'black' | 'letter'
+let DIRECTION = 'H';
+let inputs = [];
+let focusR = -1, focusC = -1;
+let feasibilityGen = 0;
+
+// Definitions stored by slot key "H-r-c" or "V-r-c" (starting cell)
+let DEFS = {};
+
+// ── Undo / Redo history ──
+const UNDO_STACK = [];
+const REDO_STACK = [];
+const MAX_UNDO = 200;
+
+function snapshot() {
+  UNDO_STACK.push({
+    black: BLACK.map(r => [...r]),
+    letters: LETTERS.map(r => [...r]),
+    defs: {...DEFS},
+  });
+  if (UNDO_STACK.length > MAX_UNDO) UNDO_STACK.shift();
+  REDO_STACK.length = 0; // clear redo on new action
+}
+
+function undo() {
+  if (!UNDO_STACK.length) return;
+  REDO_STACK.push({
+    black: BLACK.map(r => [...r]),
+    letters: LETTERS.map(r => [...r]),
+    defs: {...DEFS},
+  });
+  const state = UNDO_STACK.pop();
+  BLACK = state.black;
+  LETTERS = state.letters;
+  DEFS = state.defs;
+  renderGrid();
+}
+
+function redo() {
+  if (!REDO_STACK.length) return;
+  UNDO_STACK.push({
+    black: BLACK.map(r => [...r]),
+    letters: LETTERS.map(r => [...r]),
+    defs: {...DEFS},
+  });
+  const state = REDO_STACK.pop();
+  BLACK = state.black;
+  LETTERS = state.letters;
+  DEFS = state.defs;
+  renderGrid();
+}
+
+function initState(size) {
+  SIZE = size;
+  BLACK = Array.from({length: SIZE}, () => Array(SIZE).fill(false));
+  LETTERS = Array.from({length: SIZE}, () => Array(SIZE).fill(''));
+  SOLUTION = null;
+  DEFS = {};
+  UNDO_STACK.length = 0;
+  REDO_STACK.length = 0;
+  document.getElementById('lock-btn').classList.remove('active');
+  document.getElementById('lock-btn').textContent = 'Verrouiller solution';
+}
+
+// ══════════════════════════════════════════════════════════════
+// NUMBERING ENGINE (port of numbering.py + grid.py extract_slots)
+// ══════════════════════════════════════════════════════════════
+function extractSlots() {
+  const slots = [];
+  // Horizontal
+  for (let r = 0; r < SIZE; r++) {
+    let run = [];
+    for (let c = 0; c <= SIZE; c++) {
+      if (c < SIZE && !BLACK[r][c]) {
+        run.push([r, c]);
+      } else {
+        if (run.length >= 2) slots.push({cells: [...run], direction: 'H'});
+        run = [];
+      }
+    }
+  }
+  // Vertical
+  for (let c = 0; c < SIZE; c++) {
+    let run = [];
+    for (let r = 0; r <= SIZE; r++) {
+      if (r < SIZE && !BLACK[r][c]) {
+        run.push([r, c]);
+      } else {
+        if (run.length >= 2) slots.push({cells: [...run], direction: 'V'});
+        run = [];
+      }
+    }
+  }
+  return slots;
+}
+
+function computeNumbering() {
+  const slots = extractSlots();
+  const startToSlots = {};
+  for (const s of slots) {
+    const key = s.cells[0][0] + ',' + s.cells[0][1];
+    if (!startToSlots[key]) startToSlots[key] = [];
+    startToSlots[key].push(s);
+  }
+  const numbers = {};
+  const clues = [];
+  let num = 1;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const key = r + ',' + c;
+      if (!startToSlots[key]) continue;
+      numbers[key] = num;
+      // H before V
+      const sorted = startToSlots[key].sort((a, b) =>
+        (a.direction === 'H' ? 0 : 1) - (b.direction === 'H' ? 0 : 1));
+      for (const s of sorted) {
+        const word = s.cells.map(([rr, cc]) => LETTERS[rr][cc] || '.').join('');
+        clues.push({number: num, direction: s.direction, word, cells: s.cells,
+                     row: r, col: c, slotKey: s.direction + '-' + r + '-' + c});
+      }
+      num++;
+    }
+  }
+  return {numbers, clues, slots};
+}
+
+// ══════════════════════════════════════════════════════════════
+// GRID RENDERING
+// ══════════════════════════════════════════════════════════════
+function renderGrid() {
+  const table = document.getElementById('grid');
+  table.innerHTML = '';
+  inputs = [];
+  const {numbers} = computeNumbering();
+
+  for (let r = 0; r < SIZE; r++) {
+    const tr = document.createElement('tr');
+    inputs[r] = [];
+    for (let c = 0; c < SIZE; c++) {
+      const td = document.createElement('td');
+      if (BLACK[r][c]) {
+        td.className = 'black';
+        inputs[r][c] = null;
+      } else {
+        const numKey = r + ',' + c;
+        if (numbers[numKey] !== undefined) {
+          const span = document.createElement('span');
+          span.className = 'clue-num';
+          span.textContent = numbers[numKey];
+          td.appendChild(span);
+        }
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.maxLength = 1;
+        inp.autocomplete = 'off';
+        inp.setAttribute('autocorrect', 'off');
+        inp.setAttribute('spellcheck', 'false');
+        inp.value = LETTERS[r][c];
+        inp.dataset.r = r; inp.dataset.c = c;
+
+        inp.addEventListener('focus', () => onCellFocus(r, c));
+        inp.addEventListener('keydown', (e) => onCellKeydown(e, r, c));
+        inp.addEventListener('input', (e) => onCellInput(e, r, c));
+        inp.addEventListener('mousedown', (e) => {
+          if (MODE !== 'black' && focusR === r && focusC === c) {
+            DIRECTION = DIRECTION === 'H' ? 'V' : 'H';
+            highlightWord(r, c);
+          }
+        });
+        inp.addEventListener('click', (e) => {
+          if (MODE === 'black') { e.preventDefault(); inp.blur(); }
+        });
+        // Hover preview for black mode
+        td.addEventListener('mouseenter', () => { if (MODE === 'black') previewBlack(r, c, true); });
+        td.addEventListener('mouseleave', () => { if (MODE === 'black') previewBlack(r, c, false); });
+
+        td.appendChild(inp);
+        inputs[r][c] = inp;
+      }
+      (function(r, c, td) {
+        let lastClickTime = 0;
+        let clickTimeout = null;
+        td.addEventListener('click', (e) => {
+          const now = Date.now();
+          if (now - lastClickTime < 350) {
+            // Double click detected
+            clearTimeout(clickTimeout);
+            clickTimeout = null;
+            lastClickTime = 0;
+            toggleBlack(r, c);
+          } else {
+            lastClickTime = now;
+            if (MODE === 'black') {
+              // In black mode, single click toggles immediately
+              toggleBlack(r, c);
+              lastClickTime = 0;
+            }
+            // In letter mode, single click on white cells is handled by input focus
+          }
+        });
+      })(r, c, td);
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  // Restore focus
+  if (focusR >= 0 && focusR < SIZE && focusC >= 0 && focusC < SIZE && inputs[focusR] && inputs[focusR][focusC]) {
+    inputs[focusR][focusC].focus();
+  }
+  renderDefinitions();
+  validate();
+  updateStatus();
+  updateSuggestions();
+}
+
+// ══════════════════════════════════════════════════════════════
+// BLACK CELL TOGGLING
+// ══════════════════════════════════════════════════════════════
+function toggleBlack(r, c) {
+  snapshot();
+  BLACK[r][c] = !BLACK[r][c];
+  LETTERS[r][c] = '';
+  if (SYMMETRY) {
+    const sr = SIZE - 1 - r, sc = SIZE - 1 - c;
+    if (sr !== r || sc !== c) {
+      BLACK[sr][sc] = BLACK[r][c];
+      LETTERS[sr][sc] = '';
+    }
+  }
+  renderGrid();
+}
+
+function previewBlack(r, c, show) {
+  const table = document.getElementById('grid');
+  const cells = [[r, c]];
+  if (SYMMETRY) {
+    const sr = SIZE - 1 - r, sc = SIZE - 1 - c;
+    if (sr !== r || sc !== c) cells.push([sr, sc]);
+  }
+  for (const [pr, pc] of cells) {
+    const td = table.rows[pr]?.cells[pc];
+    if (td && !BLACK[pr][pc]) {
+      td.classList.toggle('black-preview', show);
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// CELL INPUT & NAVIGATION
+// ══════════════════════════════════════════════════════════════
+function onCellFocus(r, c) {
+  focusR = r; focusC = c;
+  highlightWord(r, c);
+}
+
+function onCellKeydown(e, r, c) {
+  if (MODE === 'black') { e.preventDefault(); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); DIRECTION = 'H'; moveFocus(r, c, 0, 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); DIRECTION = 'H'; moveFocus(r, c, 0, -1); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); DIRECTION = 'V'; moveFocus(r, c, 1, 0); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); DIRECTION = 'V'; moveFocus(r, c, -1, 0); }
+  else if (e.key === 'Backspace') {
+    e.preventDefault();
+    if (LETTERS[r][c]) {
+      snapshot();
+      LETTERS[r][c] = '';
+      inputs[r][c].value = '';
+      validate(); updateStatus(); updateSuggestions();
+    } else {
+      const dr = DIRECTION === 'V' ? -1 : 0;
+      const dc = DIRECTION === 'H' ? -1 : 0;
+      moveFocus(r, c, dr, dc);
+    }
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    DIRECTION = DIRECTION === 'H' ? 'V' : 'H';
+    highlightWord(r, c);
+  } else if (e.key.length === 1 && /[a-zA-Z]/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    snapshot();
+    const ch = e.key.toUpperCase();
+    LETTERS[r][c] = ch;
+    inputs[r][c].value = ch;
+    advanceFocus(r, c);
+    validate(); updateStatus(); updateSuggestions(); checkCompletion();
+  }
+}
+
+function onCellInput(e, r, c) {
+  // Fallback for mobile/IME
+  const val = (inputs[r][c].value || '').toUpperCase().replace(/[^A-Z]/g, '');
+  inputs[r][c].value = val;
+  LETTERS[r][c] = val;
+  if (val) advanceFocus(r, c);
+  validate(); updateStatus(); updateSuggestions();
+}
+
+function moveFocus(r, c, dr, dc) {
+  let nr = r + dr, nc = c + dc;
+  while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) {
+    if (inputs[nr] && inputs[nr][nc]) { inputs[nr][nc].focus(); return; }
+    nr += dr; nc += dc;
+  }
+}
+
+function advanceFocus(r, c) {
+  const dr = DIRECTION === 'V' ? 1 : 0;
+  const dc = DIRECTION === 'H' ? 1 : 0;
+  moveFocus(r, c, dr, dc);
+}
+
+// ══════════════════════════════════════════════════════════════
+// WORD HIGHLIGHTING
+// ══════════════════════════════════════════════════════════════
+function highlightWord(r, c) {
+  // Clear all highlights
+  document.querySelectorAll('.highlight-word').forEach(el => el.classList.remove('highlight-word'));
+  document.querySelectorAll('.highlight-clue').forEach(el => el.classList.remove('highlight-clue'));
+
+  const {clues} = computeNumbering();
+  // Find the slot containing (r,c) in current DIRECTION
+  let found = clues.find(cl => cl.direction === DIRECTION &&
+    cl.cells.some(([cr, cc]) => cr === r && cc === c));
+  // Fallback to other direction
+  if (!found) {
+    const other = DIRECTION === 'H' ? 'V' : 'H';
+    found = clues.find(cl => cl.direction === other &&
+      cl.cells.some(([cr, cc]) => cr === r && cc === c));
+    if (found) DIRECTION = other;
+  }
+  if (!found) { updateSuggestions(); return; }
+
+  const table = document.getElementById('grid');
+  for (const [cr, cc] of found.cells) {
+    const td = table.rows[cr]?.cells[cc];
+    if (td) td.classList.add('highlight-word');
+  }
+  // Highlight definition row
+  const defEl = document.querySelector(`[data-slot-key="${found.slotKey}"]`);
+  if (defEl) defEl.classList.add('highlight-clue');
+  updateSuggestions();
+}
+
+// ══════════════════════════════════════════════════════════════
+// DEFINITIONS PANEL
+// ══════════════════════════════════════════════════════════════
+function renderDefinitions() {
+  const {clues} = computeNumbering();
+  const hClues = clues.filter(c => c.direction === 'H');
+  const vClues = clues.filter(c => c.direction === 'V');
+
+  buildDefColumn('def-h', 'Horizontalement &rarr;', hClues);
+  buildDefColumn('def-v', 'Verticalement &darr;', vClues);
+}
+
+function buildDefColumn(containerId, title, clueList) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = `<h2>${title}</h2>`;
+  for (const cl of clueList) {
+    const div = document.createElement('div');
+    div.className = 'clue-row';
+    div.dataset.slotKey = cl.slotKey;
+
+    const numSpan = document.createElement('span');
+    numSpan.className = 'num';
+    numSpan.textContent = cl.number + '.';
+    div.appendChild(numSpan);
+
+    const hint = document.createElement('span');
+    hint.className = 'word-hint';
+    hint.textContent = cl.word.replace(/\./g, '_') + ' (' + cl.cells.length + ')';
+    div.appendChild(hint);
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'def-input';
+    inp.placeholder = 'Définition...';
+    inp.value = DEFS[cl.slotKey] || '';
+    inp.addEventListener('input', () => { DEFS[cl.slotKey] = inp.value; });
+    div.appendChild(inp);
+
+    container.appendChild(div);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// VALIDATION
+// ══════════════════════════════════════════════════════════════
+function validate() {
+  const table = document.getElementById('grid');
+  // Clear errors
+  table.querySelectorAll('td').forEach(td => {
+    td.classList.remove('error-isolated', 'error-duplicate', 'error-disconnected');
+  });
+
+  const {slots, clues} = computeNumbering();
+
+  // Isolated cells: white cells not in any slot
+  const inSlot = new Set();
+  for (const s of slots) for (const [r, c] of s.cells) inSlot.add(r + ',' + c);
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (!BLACK[r][c] && !inSlot.has(r + ',' + c)) {
+        const td = table.rows[r]?.cells[c];
+        if (td) td.classList.add('error-isolated');
+      }
+    }
+  }
+
+  // Duplicate words
+  const wordMap = {};
+  for (const cl of clues) {
+    if (cl.word.includes('.')) continue; // not fully filled
+    if (!wordMap[cl.word]) wordMap[cl.word] = [];
+    wordMap[cl.word].push(cl);
+  }
+  for (const [word, entries] of Object.entries(wordMap)) {
+    if (entries.length > 1) {
+      for (const cl of entries) {
+        for (const [r, c] of cl.cells) {
+          const td = table.rows[r]?.cells[c];
+          if (td) td.classList.add('error-duplicate');
+        }
+      }
+    }
+  }
+
+  // Connectivity
+  let start = null, whiteCount = 0;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (!BLACK[r][c]) { whiteCount++; if (!start) start = [r, c]; }
+    }
+  }
+  if (start && whiteCount > 1) {
+    const visited = new Set();
+    const queue = [start];
+    visited.add(start[0] + ',' + start[1]);
+    while (queue.length) {
+      const [r, c] = queue.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        const key = nr + ',' + nc;
+        if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && !BLACK[nr][nc] && !visited.has(key)) {
+          visited.add(key); queue.push([nr, nc]);
+        }
+      }
+    }
+    if (visited.size < whiteCount) {
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (!BLACK[r][c] && !visited.has(r + ',' + c)) {
+            const td = table.rows[r]?.cells[c];
+            if (td) td.classList.add('error-disconnected');
+          }
+        }
+      }
+    }
+  }
+}
+
+function updateStatus() {
+  const blackCount = BLACK.flat().filter(b => b).length;
+  const total = SIZE * SIZE;
+  const filled = LETTERS.flat().filter(l => l).length;
+  const white = total - blackCount;
+  const {clues} = computeNumbering();
+  const pct = 100 * blackCount / total;
+  document.getElementById('status').textContent =
+    `${SIZE}×${SIZE} | ${blackCount} noires (${pct.toFixed(1)}%) | ` +
+    `${filled}/${white} lettres | ${clues.length} mots | Mode: ${MODE === 'black' ? 'Noires' : 'Lettres'}` +
+    (SOLUTION ? ' | Solution verrouillée' : '');
+
+  // Stats bar
+  const statsEl = document.getElementById('stats');
+  if (!statsEl) return;
+  let qClass, qLabel;
+  if (pct <= 15) { qClass = 'excellent'; qLabel = 'Excellent'; }
+  else if (pct <= 20) { qClass = 'good'; qLabel = 'Bon'; }
+  else if (pct <= 25) { qClass = 'ok'; qLabel = 'Acceptable'; }
+  else { qClass = 'high'; qLabel = 'Élevé'; }
+
+  const hClues = clues.filter(c => c.direction === 'H');
+  const vClues = clues.filter(c => c.direction === 'V');
+  const lengths = clues.map(c => c.cells.length);
+  const avgLen = lengths.length ? (lengths.reduce((a, b) => a + b, 0) / lengths.length).toFixed(1) : '—';
+  const minLen = lengths.length ? Math.min(...lengths) : 0;
+  const maxLen = lengths.length ? Math.max(...lengths) : 0;
+
+  statsEl.innerHTML =
+    `Densité : <span class="quality ${qClass}">${pct.toFixed(1)}% — ${qLabel}</span>` +
+    ` | ${hClues.length}H + ${vClues.length}V` +
+    ` | Longueur : ${minLen}–${maxLen} (moy. ${avgLen})`;
+}
+
+// ══════════════════════════════════════════════════════════════
+// MODE & SYMMETRY
+// ══════════════════════════════════════════════════════════════
+function setMode(m) {
+  MODE = m;
+  document.getElementById('mode-black').classList.toggle('active', m === 'black');
+  document.getElementById('mode-letter').classList.toggle('active', m === 'letter');
+  updateStatus();
+  updateSuggestions();
+}
+
+function toggleSymmetry() {
+  SYMMETRY = !SYMMETRY;
+  const btn = document.getElementById('sym-btn');
+  btn.classList.toggle('on', SYMMETRY);
+  btn.textContent = SYMMETRY ? 'Symétrie 180°' : 'Symétrie OFF';
+}
+
+function newGrid() {
+  const size = parseInt(document.getElementById('size-input').value) || 10;
+  initState(Math.max(3, Math.min(15, size)));
+  renderGrid();
+}
+
+// ══════════════════════════════════════════════════════════════
+// SOLUTION MANAGEMENT
+// ══════════════════════════════════════════════════════════════
+function lockSolution() {
+  SOLUTION = LETTERS.map(row => [...row]);
+  document.getElementById('lock-btn').classList.add('active');
+  document.getElementById('lock-btn').textContent = 'Solution verrouillée';
+  updateStatus();
+}
+
+function clearLetters() {
+  snapshot();
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!BLACK[r][c]) LETTERS[r][c] = '';
+  renderGrid();
+}
+
+// Show solution (hold to reveal)
+const showBtn = document.getElementById('show-btn');
+let savedLetters = null;
+function showSolution() {
+  if (!SOLUTION) return;
+  savedLetters = LETTERS.map(row => [...row]);
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (inputs[r] && inputs[r][c]) {
+        inputs[r][c].value = SOLUTION[r][c];
+        inputs[r][c].style.color = '#3a3a8a';
+        inputs[r][c].readOnly = true;
+      }
+}
+function hideSolution() {
+  if (!savedLetters) return;
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (inputs[r] && inputs[r][c]) {
+        LETTERS[r][c] = savedLetters[r][c];
+        inputs[r][c].value = savedLetters[r][c];
+        inputs[r][c].style.color = '';
+        inputs[r][c].readOnly = false;
+      }
+  savedLetters = null;
+}
+showBtn.addEventListener('mousedown', showSolution);
+showBtn.addEventListener('mouseup', hideSolution);
+showBtn.addEventListener('mouseleave', hideSolution);
+showBtn.addEventListener('touchstart', (e) => { e.preventDefault(); showSolution(); });
+showBtn.addEventListener('touchend', hideSolution);
+showBtn.addEventListener('touchcancel', hideSolution);
+
+// ══════════════════════════════════════════════════════════════
+// COMPLETION CHECK & CONFETTI
+// ══════════════════════════════════════════════════════════════
+let won = false;
+function checkCompletion() {
+  if (!SOLUTION || won) return;
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!BLACK[r][c] && LETTERS[r][c] !== SOLUTION[r][c]) return;
+  won = true;
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (inputs[r] && inputs[r][c]) {
+        inputs[r][c].readOnly = true;
+        inputs[r][c].style.color = '#2a7a2a';
+        inputs[r][c].style.background = '#d4f5d4';
+      }
+  launchConfetti();
+}
+
+function launchConfetti() {
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999';
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  const colors = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff6eb4','#a66cff','#ff9a3c'];
+  const pieces = [];
+  for (let i = 0; i < 200; i++) {
+    pieces.push({
+      x: Math.random()*canvas.width, y: Math.random()*canvas.height - canvas.height,
+      w: Math.random()*10+5, h: Math.random()*6+3,
+      color: colors[Math.floor(Math.random()*colors.length)],
+      vx: (Math.random()-.5)*4, vy: Math.random()*3+2,
+      rot: Math.random()*Math.PI*2, vr: (Math.random()-.5)*.2, opacity: 1,
+    });
+  }
+  let frame = 0; const max = 300;
+  function animate() {
+    frame++; ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of pieces) {
+      p.x += p.vx; p.y += p.vy; p.vy += .04; p.rot += p.vr;
+      if (frame > max*.7) p.opacity = Math.max(0, p.opacity - .015);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.globalAlpha = p.opacity; ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); ctx.restore();
+    }
+    if (frame < max) requestAnimationFrame(animate); else canvas.remove();
+  }
+  requestAnimationFrame(animate);
+}
+
+// ══════════════════════════════════════════════════════════════
+// IMPORT / EXPORT
+// ══════════════════════════════════════════════════════════════
+function exportJSON() {
+  const {numbers, clues} = computeNumbering();
+  const data = {
+    version: 1, size: SIZE, black: BLACK,
+    solution: SOLUTION || LETTERS,
+    definitions: {
+      horizontal: clues.filter(c => c.direction === 'H').map(c => ({
+        number: c.number, word: c.word.replace(/\./g, ''), definition: DEFS[c.slotKey] || ''
+      })),
+      vertical: clues.filter(c => c.direction === 'V').map(c => ({
+        number: c.number, word: c.word.replace(/\./g, ''), definition: DEFS[c.slotKey] || ''
+      }))
+    }
+  };
+  download(JSON.stringify(data, null, 2), 'crossword.json', 'application/json');
+}
+
+function importJSON() { document.getElementById('import-file').click(); }
+document.getElementById('import-file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      SIZE = data.size;
+      document.getElementById('size-input').value = SIZE;
+      BLACK = data.black;
+      SOLUTION = data.solution || null;
+      LETTERS = SOLUTION ? SOLUTION.map(r => [...r]) : Array.from({length: SIZE}, () => Array(SIZE).fill(''));
+      DEFS = {};
+      // Restore definitions by slot key
+      const {clues} = computeNumbering();
+      for (const cl of clues) {
+        const list = cl.direction === 'H' ? data.definitions.horizontal : data.definitions.vertical;
+        const match = list.find(d => d.number === cl.number);
+        if (match) DEFS[cl.slotKey] = match.definition;
+      }
+      if (SOLUTION) {
+        document.getElementById('lock-btn').classList.add('active');
+        document.getElementById('lock-btn').textContent = 'Solution verrouillée';
+      }
+      won = false;
+      renderGrid();
+    } catch (err) { alert('Erreur: ' + err.message); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+function exportHTML() {
+  const sol = SOLUTION || LETTERS;
+  const {numbers, clues} = computeNumbering();
+  const defsData = {
+    horizontal: clues.filter(c => c.direction === 'H').map(c => ({
+      number: c.number,
+      word: sol.length ? c.cells.map(([r,cc]) => sol[r][cc]).join('') : c.word,
+      definition: DEFS[c.slotKey] || '(pas de définition)'
+    })),
+    vertical: clues.filter(c => c.direction === 'V').map(c => ({
+      number: c.number,
+      word: sol.length ? c.cells.map(([r,cc]) => sol[r][cc]).join('') : c.word,
+      definition: DEFS[c.slotKey] || '(pas de définition)'
+    }))
+  };
+  const jsData =
+    `const SIZE = ${SIZE};\n` +
+    `const BLACK = ${JSON.stringify(BLACK)};\n` +
+    `const SOLUTION = ${JSON.stringify(sol)};\n` +
+    `const NUMBERS = ${JSON.stringify(numbers)};\n` +
+    `const DEFS = ${JSON.stringify(defsData)};\n`;
+
+  const html = VIEWER_TEMPLATE.replace('/* __JS_DATA__ */', jsData);
+  download(html, 'crossword.html', 'text/html');
+}
+
+function download(content, filename, type) {
+  const blob = new Blob([content], {type});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ══════════════════════════════════════════════════════════════
+// KEYBOARD SHORTCUTS
+// ══════════════════════════════════════════════════════════════
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const modal = document.getElementById('def-modal');
+    if (!modal.classList.contains('hidden')) {
+      hideDefModal();
+    } else {
+      setMode(MODE === 'black' ? 'letter' : 'black');
+    }
+    e.preventDefault();
+  }
+  if (e.ctrlKey && e.key === 's') {
+    e.preventDefault();
+    if (e.shiftKey) exportHTML(); else exportJSON();
+  }
+  if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
+    e.preventDefault();
+    undo();
+  }
+  if (e.ctrlKey && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+    e.preventDefault();
+    redo();
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+// VIEWER TEMPLATE (for HTML export)
+// ══════════════════════════════════════════════════════════════
+const VIEWER_TEMPLATE = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mots Croisés</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f0eb; color: #2c2c2c; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h1 { font-size: 1.6em; margin-bottom: 20px; }
+  .main-layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; justify-content: center; margin-bottom: 24px; }
+  table.grid { border-collapse: collapse; border: 2.5px solid #1a1a1a; user-select: none; }
+  table.grid td { width: 44px; height: 44px; border: 1px solid #555; position: relative; padding: 0; }
+  table.grid td.black { background: #1a1a1a; }
+  table.grid td.hl { background: #d8d0f0; }
+  table.grid td .clue-num { position: absolute; top: 1px; left: 2px; font-size: 10px; font-weight: 700; color: #444; pointer-events: none; z-index: 1; }
+  table.grid td input { width: 100%; height: 100%; border: none; background: transparent; text-align: center; font-size: 22px; font-weight: 600; text-transform: uppercase; outline: none; caret-color: #b44; }
+  table.grid td input:focus { background: #c8c0e8; }
+  .clue-panel { width: 280px; min-height: 80px; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .cp-clue { margin-bottom: 10px; line-height: 1.5; font-size: .92em; }
+  .cp-primary { border-left: 3px solid #3a3a8a; padding-left: 10px; }
+  .cp-secondary { border-left: 3px solid #ccc; padding-left: 10px; color: #666; margin-top: 8px; }
+  .cp-dir { font-weight: 700; color: #3a3a8a; }
+  .cp-empty { color: #aaa; font-style: italic; }
+  .controls { margin-bottom: 24px; }
+  .controls button { background: #3a3a8a; color: #fff; border: none; padding: 10px 22px; border-radius: 6px; font-size: .95em; cursor: pointer; user-select: none; }
+  .controls button:hover { background: #4e4ea8; }
+  .definitions { display: flex; gap: 40px; max-width: 900px; width: 100%; flex-wrap: wrap; }
+  .def-column { flex: 1; min-width: 280px; }
+  .def-column h2 { font-size: 1.1em; margin-bottom: 12px; border-bottom: 2px solid #3a3a8a; padding-bottom: 4px; }
+  .clue-row { margin-bottom: 10px; line-height: 1.5; padding: 2px 4px; border-radius: 4px; transition: background .15s; }
+  .clue-row .num { font-weight: 700; color: #3a3a8a; margin-right: 4px; }
+  .clue-row .answer { display: none; font-weight: 700; color: #2a7a2a; margin-left: 6px; }
+  .clue-row .answer.visible { display: inline; }
+  .clue-row button.reveal { background: #eee; border: 1px solid #bbb; padding: 2px 10px; border-radius: 4px; font-size: .82em; cursor: pointer; margin-left: 6px; }
+  .clue-row button.reveal:hover { background: #ddd; }
+  .clue-row button.reveal.active { background: #c4e8c4; border-color: #6a6; }
+  .clue-row.hl-clue { background: #e8e0f8; }
+  @media(max-width:700px){.clue-panel{width:100%;}table.grid td{width:34px;height:34px;}table.grid td input{font-size:17px;}}
+</style>
+</head>
+<body>
+<h1>Mots Croisés</h1>
+<div class="main-layout">
+  <div><table class="grid" id="grid"></table></div>
+  <div class="clue-panel" id="clue-panel"><div class="cp-empty">Cliquez sur une case</div></div>
+</div>
+<div class="controls"><button id="show-btn">Maintenir pour voir la solution</button></div>
+<div class="definitions">
+  <div class="def-column" id="def-h"><h2>Horizontalement &rarr;</h2></div>
+  <div class="def-column" id="def-v"><h2>Verticalement &darr;</h2></div>
+</div>
+<script>
+/* __JS_DATA__ */
+const table=document.getElementById('grid');
+const inputs=[];
+let DIR='H',focR=-1,focC=-1;
+const US=[],RS=[];
+for(let r=0;r<SIZE;r++){
+  const tr=document.createElement('tr');inputs[r]=[];
+  for(let c=0;c<SIZE;c++){
+    const td=document.createElement('td');
+    if(BLACK[r][c]){td.className='black';inputs[r][c]=null;}
+    else{
+      const num=NUMBERS[r+','+c];
+      if(num!==undefined){const s=document.createElement('span');s.className='clue-num';s.textContent=num;td.appendChild(s);}
+      const inp=document.createElement('input');inp.type='text';inp.maxLength=1;
+      inp.autocomplete='off';inp.setAttribute('spellcheck','false');
+      inp.addEventListener('focus',function(){focR=r;focC=c;hl();sc();});
+      inp.addEventListener('mousedown',function(){if(focR===r&&focC===c){DIR=DIR==='H'?'V':'H';hl();sc();}});
+      inp.addEventListener('keydown',function(e){
+        if(e.ctrlKey||e.metaKey){if(e.key==='z'&&!e.shiftKey){e.preventDefault();ud();return;}if(e.key==='y'||(e.key==='z'&&e.shiftKey)){e.preventDefault();rd();return;}return;}
+        if(e.key==='ArrowRight'){e.preventDefault();DIR='H';mf(r,c,0,1);}
+        else if(e.key==='ArrowLeft'){e.preventDefault();DIR='H';mf(r,c,0,-1);}
+        else if(e.key==='ArrowDown'){e.preventDefault();DIR='V';mf(r,c,1,0);}
+        else if(e.key==='ArrowUp'){e.preventDefault();DIR='V';mf(r,c,-1,0);}
+        else if(e.key===' '){e.preventDefault();DIR=DIR==='H'?'V':'H';hl();sc();}
+        else if(e.key==='Backspace'){e.preventDefault();if(this.value){US.push({r:r,c:c,o:this.value,n:''});RS.length=0;this.value='';chk();}else{if(DIR==='H')mf(r,c,0,-1);else mf(r,c,-1,0);}}
+        else if(e.key.length===1&&/[a-zA-Z]/.test(e.key)){e.preventDefault();US.push({r:r,c:c,o:this.value,n:e.key.toUpperCase()});RS.length=0;this.value=e.key.toUpperCase();af(r,c);chk();}
+      });
+      inp.addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-Z]/g,'');if(this.value){af(r,c);chk();}});
+      td.appendChild(inp);inputs[r][c]=inp;
+    }
+    tr.appendChild(td);
+  }
+  table.appendChild(tr);
+}
+function mf(r,c,dr,dc){let nr=r+dr,nc=c+dc;while(nr>=0&&nr<SIZE&&nc>=0&&nc<SIZE){if(inputs[nr][nc]){inputs[nr][nc].focus();return;}nr+=dr;nc+=dc;}}
+function af(r,c){const dr=DIR==='V'?1:0,dc=DIR==='H'?1:0;let nr=r+dr,nc=c+dc;while(nr>=0&&nr<SIZE&&nc>=0&&nc<SIZE){if(inputs[nr][nc]){inputs[nr][nc].focus();return;}if(BLACK[nr][nc])break;nr+=dr;nc+=dc;}}
+function ud(){if(!US.length)return;const a=US.pop();RS.push(a);inputs[a.r][a.c].value=a.o;chk();}
+function rd(){if(!RS.length)return;const a=RS.pop();US.push(a);inputs[a.r][a.c].value=a.n;chk();}
+
+const hSlots=[],vSlots=[],cellH={},cellV={};
+for(let r=0;r<SIZE;r++){let run=[];for(let c=0;c<=SIZE;c++){if(c<SIZE&&!BLACK[r][c])run.push([r,c]);else{if(run.length>=2){const num=NUMBERS[run[0][0]+','+run[0][1]];let def='';for(const d of DEFS.horizontal)if(d.number===num){def=d.definition;break;}const idx=hSlots.length;hSlots.push({cells:run,number:num,def:def});for(const p of run)cellH[p[0]+','+p[1]]=idx;}run=[];}}}
+for(let c=0;c<SIZE;c++){let run=[];for(let r=0;r<=SIZE;r++){if(r<SIZE&&!BLACK[r][c])run.push([r,c]);else{if(run.length>=2){const num=NUMBERS[run[0][0]+','+run[0][1]];let def='';for(const d of DEFS.vertical)if(d.number===num){def=d.definition;break;}const idx=vSlots.length;vSlots.push({cells:run,number:num,def:def});for(const p of run)cellV[p[0]+','+p[1]]=idx;}run=[];}}}
+
+function hl(){
+  document.querySelectorAll('.hl').forEach(function(t){t.classList.remove('hl');});
+  document.querySelectorAll('.hl-clue').forEach(function(t){t.classList.remove('hl-clue');});
+  if(focR<0)return;const key=focR+','+focC;
+  let si=DIR==='H'?cellH[key]:cellV[key];
+  if(si===undefined){const ot=DIR==='H'?cellV[key]:cellH[key];if(ot!==undefined){DIR=DIR==='H'?'V':'H';si=ot;}else return;}
+  const slot=(DIR==='H'?hSlots:vSlots)[si];
+  for(const p of slot.cells){const td=table.rows[p[0]]&&table.rows[p[0]].cells[p[1]];if(td)td.classList.add('hl');}
+  const de=document.querySelector('[data-clue="'+(DIR==='H'?'h':'v')+'-'+slot.number+'"]');
+  if(de)de.classList.add('hl-clue');
+}
+function sc(){
+  const p=document.getElementById('clue-panel');
+  if(focR<0){p.innerHTML='<div class="cp-empty">Cliquez sur une case</div>';return;}
+  const key=focR+','+focC;
+  const hi=cellH[key],vi=cellV[key];
+  const hd=hi!==undefined?hSlots[hi]:null,vd=vi!==undefined?vSlots[vi]:null;
+  const first=DIR==='H'?hd:vd,second=DIR==='H'?vd:hd;
+  const fd=DIR,sd=DIR==='H'?'V':'H';
+  let html='';
+  if(first)html+='<div class="cp-clue cp-primary"><span class="cp-dir">'+(fd==='H'?'&rarr;':'&darr;')+' '+first.number+'.</span> '+first.def+'</div>';
+  if(second)html+='<div class="cp-clue cp-secondary"><span class="cp-dir">'+(sd==='H'?'&rarr;':'&darr;')+' '+second.number+'.</span> '+second.def+'</div>';
+  if(!html)html='<div class="cp-empty">Pas de d&eacute;finition</div>';
+  p.innerHTML=html;
+}
+
+let won=false;
+function chk(){if(won)return;for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(!BLACK[r][c]&&(!inputs[r][c].value||inputs[r][c].value!==SOLUTION[r][c]))return;won=true;for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(inputs[r][c]){inputs[r][c].readOnly=true;inputs[r][c].style.color='#2a7a2a';inputs[r][c].style.background='#d4f5d4';}lc();}
+function lc(){const cv=document.createElement('canvas');cv.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999';document.body.appendChild(cv);const x=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;const cl=['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff6eb4','#a66cff','#ff9a3c'];const p=[];for(let i=0;i<200;i++)p.push({x:Math.random()*cv.width,y:Math.random()*cv.height-cv.height,w:Math.random()*10+5,h:Math.random()*6+3,c:cl[Math.floor(Math.random()*cl.length)],vx:(Math.random()-.5)*4,vy:Math.random()*3+2,r:Math.random()*Math.PI*2,vr:(Math.random()-.5)*.2,o:1});let f=0;(function a(){f++;x.clearRect(0,0,cv.width,cv.height);for(const q of p){q.x+=q.vx;q.y+=q.vy;q.vy+=.04;q.r+=q.vr;if(f>210)q.o=Math.max(0,q.o-.015);x.save();x.translate(q.x,q.y);x.rotate(q.r);x.globalAlpha=q.o;x.fillStyle=q.c;x.fillRect(-q.w/2,-q.h/2,q.w,q.h);x.restore();}if(f<300)requestAnimationFrame(a);else cv.remove();})();}
+const btn=document.getElementById('show-btn');let sv=null;
+function ss(){sv=[];for(let r=0;r<SIZE;r++){sv[r]=[];for(let c=0;c<SIZE;c++)if(inputs[r][c]){sv[r][c]=inputs[r][c].value;inputs[r][c].value=SOLUTION[r][c];inputs[r][c].style.color='#3a3a8a';inputs[r][c].readOnly=true;}}}
+function hs(){if(!sv)return;for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(inputs[r][c]){inputs[r][c].value=sv[r][c];inputs[r][c].style.color='';inputs[r][c].readOnly=false;}sv=null;}
+btn.addEventListener('mousedown',ss);btn.addEventListener('mouseup',hs);btn.addEventListener('mouseleave',hs);
+btn.addEventListener('touchstart',function(e){e.preventDefault();ss();});btn.addEventListener('touchend',hs);
+function bd(id,dir,list){const el=document.getElementById(id);for(const cl of list){const d=document.createElement('div');d.className='clue-row';d.setAttribute('data-clue',dir+'-'+cl.number);const n=document.createElement('span');n.className='num';n.textContent=cl.number+'.';d.appendChild(n);d.appendChild(document.createTextNode(' '+cl.definition+' '));const a=document.createElement('span');a.className='answer';a.textContent=cl.word;const b=document.createElement('button');b.className='reveal';b.textContent='Révéler';b.addEventListener('click',function(){const v=a.classList.toggle('visible');this.textContent=v?'Masquer':'Révéler';this.classList.toggle('active',v);});d.appendChild(b);d.appendChild(a);el.appendChild(d);}}
+bd('def-h','h',DEFS.horizontal);bd('def-v','v',DEFS.vertical);
+<\/script>
+</body>
+</html>`;
+
+// ══════════════════════════════════════════════════════════════
+// LEXICON & SOLVER ENGINE
+// ══════════════════════════════════════════════════════════════
+let LEX_LOADED = false;
+let LEX_WORDS = {};   // {length: [word, ...]} sorted by freq desc
+let LEX_INDEX = {};   // {length: [[BigInt × 26] × L]}
+let LEX_RAW_TSV = null;
+
+const ACCENT_MAP = {
+  'à':'a','â':'a','ä':'a','é':'e','è':'e','ê':'e','ë':'e',
+  'ï':'i','î':'i','ô':'o','ù':'u','û':'u','ü':'u','ç':'c','œ':'o','æ':'e',
+  'À':'A','Â':'A','Ä':'A','É':'E','È':'E','Ê':'E','Ë':'E',
+  'Ï':'I','Î':'I','Ô':'O','Ù':'U','Û':'U','Ü':'U','Ç':'C','Œ':'O','Æ':'E'
+};
+
+function lexNormalize(word) {
+  let w = word.toUpperCase();
+  w = w.split('').map(c => ACCENT_MAP[c] || c).join('');
+  return w.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function loadLexiconFromTSV(text, minFreq) {
+  if (minFreq === undefined) minFreq = parseFloat(document.getElementById('min-freq-input').value) || 0;
+  const lines = text.split('\n');
+  const header = lines[0].split('\t');
+  const orthoIdx = header.indexOf('ortho');
+  const ff2Idx = header.indexOf('freqfilms2');
+  const flIdx = header.indexOf('freqlivres');
+  if (orthoIdx < 0) { alert('Colonne "ortho" introuvable'); return; }
+  const wordFreq = {};
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split('\t');
+    if (cols.length <= orthoIdx) continue;
+    const word = lexNormalize((cols[orthoIdx] || '').trim());
+    if (!word || word.length < 2 || word.length > 15 || !/^[A-Z]+$/.test(word)) continue;
+    const freq = (parseFloat(cols[ff2Idx]) || 0) + (parseFloat(cols[flIdx]) || 0);
+    if (freq < minFreq) continue;
+    if (!wordFreq[word] || freq > wordFreq[word]) wordFreq[word] = freq;
+  }
+  LEX_WORDS = {};
+  for (const [word, freq] of Object.entries(wordFreq)) {
+    const L = word.length;
+    if (!LEX_WORDS[L]) LEX_WORDS[L] = [];
+    LEX_WORDS[L].push([word, freq]);
+  }
+  for (const L of Object.keys(LEX_WORDS)) {
+    LEX_WORDS[L].sort((a, b) => b[1] - a[1]);
+    LEX_WORDS[L] = LEX_WORDS[L].map(([w]) => w);
+  }
+  buildLexIndex();
+  LEX_LOADED = true;
+  let total = 0;
+  for (const ws of Object.values(LEX_WORDS)) total += ws.length;
+  document.getElementById('lex-status').textContent = total + ' mots';
+  document.getElementById('lex-status').style.color = '#2a7a2a';
+  updateSuggestions();
+}
+
+function buildLexIndex() {
+  LEX_INDEX = {};
+  for (const [Ls, words] of Object.entries(LEX_WORDS)) {
+    const L = parseInt(Ls);
+    const idx = [];
+    for (let pos = 0; pos < L; pos++) idx.push(new Array(26).fill(0n));
+    for (let i = 0; i < words.length; i++) {
+      const bit = 1n << BigInt(i);
+      for (let pos = 0; pos < L; pos++) idx[pos][words[i].charCodeAt(pos) - 65] |= bit;
+    }
+    LEX_INDEX[L] = idx;
+  }
+}
+
+function onMinFreqChange() {
+  if (LEX_RAW_TSV) loadLexiconFromTSV(LEX_RAW_TSV);
+}
+
+// ── IndexedDB lexicon cache ─────────────────────────────────
+const LEX_DB_NAME = 'crossword-editor';
+const LEX_DB_STORE = 'lexicon';
+
+function openLexDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(LEX_DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(LEX_DB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function cacheLexicon(tsv) {
+  try {
+    const db = await openLexDB();
+    const tx = db.transaction(LEX_DB_STORE, 'readwrite');
+    tx.objectStore(LEX_DB_STORE).put(tsv, 'tsv');
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  } catch (e) { /* ignore cache errors */ }
+}
+
+async function loadCachedLexicon() {
+  const db = await openLexDB();
+  const tx = db.transaction(LEX_DB_STORE, 'readonly');
+  const req = tx.objectStore(LEX_DB_STORE).get('tsv');
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ── Bitset helpers ──────────────────────────────────────────
+function popcount(n) {
+  let c = 0;
+  while (n > 0n) { n &= (n - 1n); c++; }
+  return c;
+}
+function bitIndex(bit) { return bit.toString(2).length - 1; }
+
+// ── Slot suggestions ────────────────────────────────────────
+function getSlotMatches(length, knownLetters) {
+  const words = LEX_WORDS[length];
+  const idx = LEX_INDEX[length];
+  if (!words || !idx) return { matches: [], total: 0 };
+  let domain = (1n << BigInt(words.length)) - 1n;
+  for (let pos = 0; pos < length; pos++) {
+    if (knownLetters[pos]) {
+      const ci = knownLetters[pos].charCodeAt(0) - 65;
+      if (ci >= 0 && ci < 26) domain &= idx[pos][ci];
+    }
+  }
+  const total = popcount(domain);
+  const matches = [];
+  let d = domain;
+  while (d > 0n && matches.length < 200) {
+    const bit = d & (-d);
+    matches.push(words[bitIndex(bit)]);
+    d ^= bit;
+  }
+  return { matches, total };
+}
+
+// ── Feasibility background check ──────────────────────────
+function startFeasibilityCheck(crossings, checkQueue) {
+  const gen = feasibilityGen;
+  if (!checkQueue.length || !crossings.length) return;
+
+  checkQueue[0].element.classList.add('evaluating');
+
+  let i = 0;
+  function evaluateNext() {
+    if (gen !== feasibilityGen) return;
+    const end = Math.min(i + 5, checkQueue.length);
+
+    while (i < end) {
+      const item = checkQueue[i];
+      item.element.classList.remove('evaluating');
+
+      let feasible = true;
+      for (const cr of crossings) {
+        if (!cr) { feasible = false; break; }
+        if (cr.pos < item.startPos || cr.pos >= item.startPos + item.word.length) continue;
+        const letterCode = item.word.charCodeAt(cr.pos - item.startPos) - 65;
+        if (letterCode < 0 || letterCode >= 26) { feasible = false; break; }
+        const domain = cr.baseDomain & cr.idx[cr.otherPos][letterCode];
+        if (domain === 0n) { feasible = false; break; }
+      }
+
+      if (gen !== feasibilityGen) return;
+      item.element.classList.add(feasible ? 'feasible' : 'infeasible');
+      i++;
+    }
+
+    if (i < checkQueue.length) {
+      checkQueue[i].element.classList.add('evaluating');
+      setTimeout(evaluateNext, 0);
+    }
+  }
+
+  setTimeout(evaluateNext, 0);
+}
+
+function updateSuggestions() {
+  feasibilityGen++;
+  const panel = document.getElementById('solver-panel');
+  if (!panel) return;
+  if (!LEX_LOADED || MODE === 'black' || focusR < 0 || focusC < 0 || BLACK[focusR]?.[focusC]) {
+    panel.classList.add('hidden');
+    return;
+  }
+  const {clues} = computeNumbering();
+  let found = clues.find(cl => cl.direction === DIRECTION &&
+    cl.cells.some(([cr, cc]) => cr === focusR && cc === focusC));
+  if (!found) {
+    const other = DIRECTION === 'H' ? 'V' : 'H';
+    found = clues.find(cl => cl.direction === other &&
+      cl.cells.some(([cr, cc]) => cr === focusR && cc === focusC));
+  }
+  if (!found) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  const L = found.cells.length;
+  const knownLetters = found.cells.map(([r, c]) => LETTERS[r][c] || '');
+  const pattern = knownLetters.map(ch => ch || '_').join('');
+  document.getElementById('sp-header').textContent =
+    `${found.number}. ${found.direction === 'H' ? 'Horizontal' : 'Vertical'} (${L} lettres)`;
+  document.getElementById('sp-pattern').textContent = pattern;
+
+  // Definition display
+  const defDiv = document.getElementById('sp-definition');
+  const currentWord = knownLetters.join('');
+  if (/^[A-Z]+$/.test(currentWord)) {
+    const def = DEFS[found.slotKey];
+    defDiv.classList.remove('hidden');
+    const wiktUrl = 'https://fr.wiktionary.org/wiki/' + encodeURIComponent(currentWord.toLowerCase());
+    defDiv.innerHTML = (def ? '<span class="def-text">' + def + '</span> ' : '') +
+      '<a href="' + wiktUrl + '" target="_blank" title="Wiktionnaire">[Wikt.]</a>';
+  } else {
+    defDiv.classList.add('hidden');
+    defDiv.innerHTML = '';
+  }
+
+  const { matches, total } = getSlotMatches(L, knownLetters);
+  document.getElementById('sp-count').textContent =
+    total === 0 ? `Aucun mot de ${L} lettres` :
+    total === 1 ? `1 seul mot de ${L} lettres` :
+    `${total} mots de ${L} lettres` + (total > 200 ? ' (200 affichés)' : '');
+  const list = document.getElementById('sp-list');
+  list.innerHTML = '';
+  const cells = found.cells;
+
+  // Precompute crossings for feasibility check
+  const allSlots = extractSlotsWithCrossings();
+  const currentSlot = allSlots.find(s =>
+    s.direction === found.direction &&
+    s.cells[0][0] === found.cells[0][0] &&
+    s.cells[0][1] === found.cells[0][1]
+  );
+  const crossings = [];
+  if (currentSlot) {
+    for (const [pos, otherSlotId, otherPos] of currentSlot.crossings) {
+      const otherSlot = allSlots[otherSlotId];
+      const otherL = otherSlot.length;
+      const words = LEX_WORDS[otherL];
+      const idx = LEX_INDEX[otherL];
+      if (!words || !idx) { crossings.push(null); continue; }
+
+      let baseDomain = (1n << BigInt(words.length)) - 1n;
+      for (let p = 0; p < otherL; p++) {
+        if (p === otherPos) continue;
+        const [r, c] = otherSlot.cells[p];
+        const ch = LETTERS[r][c];
+        if (ch) {
+          const ci = ch.charCodeAt(0) - 65;
+          if (ci >= 0 && ci < 26) baseDomain &= idx[p][ci];
+        }
+      }
+      crossings.push({ baseDomain, idx, otherPos, pos });
+    }
+  }
+  const checkQueue = [];
+
+  for (const word of matches) {
+    const div = document.createElement('div');
+    div.className = 'suggestion-item full-word' + (total === 1 ? ' only-one' : '');
+    div.textContent = word;
+    div.addEventListener('click', () => injectWord(cells, word));
+    list.appendChild(div);
+    checkQueue.push({ element: div, word, startPos: 0 });
+  }
+
+  // ── Shorter words (inducing black cells, cursor-aware) ──
+  const cursorPosInSlot = found.cells.findIndex(([r, c]) => r === focusR && c === focusC);
+  for (let subL = L - 1; subL >= 2; subL--) {
+    const results = [];
+
+    // Start-anchored: sub-slot [0, subL-1], black at subL
+    const bRight = subL;
+    if (bRight < L && cursorPosInSlot >= 0 && cursorPosInSlot < bRight) {
+      const [br, bc] = cells[bRight];
+      if (!LETTERS[br][bc]) {
+        const subLetters = cells.slice(0, subL).map(([r, c]) => LETTERS[r][c] || '');
+        const result = getSlotMatches(subL, subLetters);
+        if (result.total > 0) results.push({ side: 'right', matches: result.matches, startPos: 0, blackPos: bRight });
+      }
+    }
+
+    // End-anchored: sub-slot [L-subL, L-1], black at L-subL-1
+    const bLeft = L - subL - 1;
+    if (bLeft >= 0 && cursorPosInSlot > bLeft) {
+      const [br, bc] = cells[bLeft];
+      if (!LETTERS[br][bc]) {
+        const subLetters = cells.slice(L - subL).map(([r, c]) => LETTERS[r][c] || '');
+        const result = getSlotMatches(subL, subLetters);
+        if (result.total > 0) results.push({ side: 'left', matches: result.matches, startPos: L - subL, blackPos: bLeft });
+      }
+    }
+
+    if (!results.length) continue;
+
+    const sep = document.createElement('div');
+    sep.className = 'suggestion-separator';
+    sep.textContent = `── ${subL} lettres + ■ ──`;
+    list.appendChild(sep);
+
+    for (const res of results) {
+      for (const word of res.matches.slice(0, 20)) {
+        const div = document.createElement('div');
+        div.className = 'suggestion-item sub';
+        div.textContent = res.side === 'right' ? word + '■' : '■' + word;
+        div.addEventListener('click', () => injectShorterWord(cells, word, res.startPos, res.blackPos));
+        list.appendChild(div);
+        checkQueue.push({ element: div, word, startPos: res.startPos });
+      }
+    }
+  }
+
+  // Start unified feasibility check
+  startFeasibilityCheck(crossings, checkQueue);
+}
+
+function injectWord(cells, word) {
+  snapshot();
+  for (let i = 0; i < cells.length; i++) {
+    const [r, c] = cells[i];
+    LETTERS[r][c] = word[i];
+    if (inputs[r] && inputs[r][c]) inputs[r][c].value = word[i];
+  }
+  validate(); updateStatus(); updateSuggestions(); checkCompletion();
+}
+
+function injectShorterWord(slotCells, word, startPos, blackPos) {
+  snapshot();
+  for (let i = 0; i < word.length; i++) {
+    const [r, c] = slotCells[startPos + i];
+    LETTERS[r][c] = word[i];
+  }
+  const [br, bc] = slotCells[blackPos];
+  BLACK[br][bc] = true;
+  LETTERS[br][bc] = '';
+  if (SYMMETRY) {
+    const sr = SIZE - 1 - br, sc = SIZE - 1 - bc;
+    if (sr !== br || sc !== bc) { BLACK[sr][sc] = true; LETTERS[sr][sc] = ''; }
+  }
+  renderGrid();
+}
+
+// ── Full grid solver ────────────────────────────────────────
+function extractSlotsWithCrossings() {
+  const slots = [];
+  const cellToSlot = {};
+  for (let r = 0; r < SIZE; r++) {
+    let run = [];
+    for (let c = 0; c <= SIZE; c++) {
+      if (c < SIZE && !BLACK[r][c]) run.push([r, c]);
+      else {
+        if (run.length >= 2) {
+          const sid = slots.length;
+          slots.push({id: sid, cells: [...run], direction: 'H', length: run.length, crossings: []});
+          for (let p = 0; p < run.length; p++) cellToSlot[run[p][0]+','+run[p][1]+',H'] = [sid, p];
+        }
+        run = [];
+      }
+    }
+  }
+  for (let c = 0; c < SIZE; c++) {
+    let run = [];
+    for (let r = 0; r <= SIZE; r++) {
+      if (r < SIZE && !BLACK[r][c]) run.push([r, c]);
+      else {
+        if (run.length >= 2) {
+          const sid = slots.length;
+          slots.push({id: sid, cells: [...run], direction: 'V', length: run.length, crossings: []});
+          for (let p = 0; p < run.length; p++) cellToSlot[run[p][0]+','+run[p][1]+',V'] = [sid, p];
+        }
+        run = [];
+      }
+    }
+  }
+  for (const s of slots) {
+    const od = s.direction === 'H' ? 'V' : 'H';
+    for (let p = 0; p < s.cells.length; p++) {
+      const k = s.cells[p][0]+','+s.cells[p][1]+','+od;
+      if (cellToSlot[k]) s.crossings.push([p, cellToSlot[k][0], cellToSlot[k][1]]);
+    }
+  }
+  return slots;
+}
+
+// ── Solver Web Worker ────────────────────────────────────────
+const SOLVER_WORKER_CODE = [
+'var LEX_WORDS={},LEX_INDEX={};',
+'function buildLexIndex(){LEX_INDEX={};for(var Ls in LEX_WORDS){var L=parseInt(Ls),words=LEX_WORDS[L],idx=[];for(var p=0;p<L;p++)idx.push(new Array(26).fill(0n));for(var i=0;i<words.length;i++){var bit=1n<<BigInt(i);for(var p=0;p<L;p++)idx[p][words[i].charCodeAt(p)-65]|=bit;}LEX_INDEX[L]=idx;}}',
+'function popcount(n){var c=0;while(n>0n){n&=(n-1n);c++;}return c;}',
+'function bitIndex(b){return b.toString(2).length-1;}',
+
+'function extractSlots(BLACK,SIZE){',
+'var slots=[],cellToSlot={};',
+'for(var r=0;r<SIZE;r++){var run=[];for(var c=0;c<=SIZE;c++){if(c<SIZE&&!BLACK[r][c])run.push([r,c]);else{if(run.length>=2){var sid=slots.length;slots.push({id:sid,cells:run.slice(),direction:"H",length:run.length,crossings:[]});for(var p=0;p<run.length;p++)cellToSlot[run[p][0]+","+run[p][1]+",H"]=[sid,p];}run=[];}}}',
+'for(var c=0;c<SIZE;c++){var run=[];for(var r=0;r<=SIZE;r++){if(r<SIZE&&!BLACK[r][c])run.push([r,c]);else{if(run.length>=2){var sid=slots.length;slots.push({id:sid,cells:run.slice(),direction:"V",length:run.length,crossings:[]});for(var p=0;p<run.length;p++)cellToSlot[run[p][0]+","+run[p][1]+",V"]=[sid,p];}run=[];}}}',
+'for(var i=0;i<slots.length;i++){var s=slots[i],od=s.direction==="H"?"V":"H";for(var p=0;p<s.cells.length;p++){var k=s.cells[p][0]+","+s.cells[p][1]+","+od;if(cellToSlot[k])s.crossings.push([p,cellToSlot[k][0],cellToSlot[k][1]]);}}',
+'return slots;}',
+
+'function solve(SIZE,BLACK,LETTERS,timeout){',
+'var slots=extractSlots(BLACK,SIZE);',
+'if(!slots.length)return{success:false,reason:"no-slots"};',
+'var n=slots.length,byLength={};',
+'for(var i=0;i<n;i++){var L=slots[i].length;if(!byLength[L])byLength[L]=[];byLength[L].push(i);}',
+'var domains=new Array(n),assigned=new Array(n).fill(-1);',
+'for(var i=0;i<n;i++){var L=slots[i].length,words=LEX_WORDS[L];if(!words||!words.length)return{success:false,reason:"no-words-"+L};domains[i]=(1n<<BigInt(words.length))-1n;}',
+'for(var i=0;i<n;i++){var s=slots[i],idx=LEX_INDEX[s.length];for(var p=0;p<s.length;p++){var ch=LETTERS[s.cells[p][0]][s.cells[p][1]];if(ch){var ci=ch.charCodeAt(0)-65;if(ci>=0&&ci<26)domains[i]&=idx[p][ci];}}if(domains[i]===0n)return{success:false,reason:"contradiction"};}',
+'var backtracks=0,assignments=0,MAX_BT=500000,t0=performance.now(),lastProg=t0;',
+
+'function doAssign(sid,wi,doms,asgn){',
+'var s=slots[sid],L=s.length,word=LEX_WORDS[L][wi];',
+'asgn[sid]=wi;doms[sid]=1n<<BigInt(wi);assignments++;',
+'var removal=~(1n<<BigInt(wi));',
+'var bl=byLength[L]||[];for(var j=0;j<bl.length;j++){var oid=bl[j];if(oid!==sid&&asgn[oid]<0){doms[oid]&=removal;if(doms[oid]===0n)return false;}}',
+'for(var j=0;j<s.crossings.length;j++){var cr=s.crossings[j],pos=cr[0],oid=cr[1],opos=cr[2];',
+'if(asgn[oid]>=0){if(LEX_WORDS[slots[oid].length][asgn[oid]][opos]!==word[pos])return false;continue;}',
+'doms[oid]&=LEX_INDEX[slots[oid].length][opos][word.charCodeAt(pos)-65];if(doms[oid]===0n)return false;}',
+'return true;}',
+
+'function propagate(doms,asgn){var changed=true;while(changed){changed=false;for(var i=0;i<n;i++){if(asgn[i]>=0)continue;if(doms[i]===0n)return false;if(doms[i]>0n&&(doms[i]&(doms[i]-1n))===0n){if(!doAssign(i,bitIndex(doms[i]),doms,asgn))return false;changed=true;}}}return true;}',
+
+'function search(doms,asgn){',
+'if(backtracks>MAX_BT||performance.now()-t0>timeout)return false;',
+'var now=performance.now();if(now-lastProg>500){lastProg=now;self.postMessage({type:"progress",backtracks:backtracks,elapsed:(now-t0)/1000});}',
+'var minBc=Infinity,best=-1;for(var i=0;i<n;i++){if(asgn[i]>=0)continue;var bc=popcount(doms[i]);if(bc===0)return false;if(bc<minBc){minBc=bc;best=i;}}',
+'if(best<0)return true;',
+'var d=doms[best],candidates=[];while(d>0n&&candidates.length<500){var bit=d&(-d);candidates.push(bitIndex(bit));d^=bit;}',
+'var win=Math.min(candidates.length,Math.max(1,Math.floor(candidates.length/3)));for(var i=win-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var tmp=candidates[i];candidates[i]=candidates[j];candidates[j]=tmp;}',
+'for(var ci=0;ci<candidates.length;ci++){var wi=candidates[ci];if(backtracks>MAX_BT)return false;if((assignments&0x3FF)===0&&performance.now()-t0>timeout)return false;',
+'var savedD=doms.slice(),savedA=asgn.slice();',
+'if(doAssign(best,wi,doms,asgn)&&propagate(doms,asgn)&&search(doms,asgn))return true;',
+'backtracks++;for(var i=0;i<n;i++){doms[i]=savedD[i];asgn[i]=savedA[i];}}',
+'return false;}',
+
+'if(!propagate(domains,assigned))return{success:false,reason:"propagation-fail",backtracks:backtracks};',
+'var ok=assigned.every(function(a){return a>=0;})||search(domains,assigned);',
+'var elapsed=(performance.now()-t0)/1000;',
+'if(ok){var result=LETTERS.map(function(r){return r.slice();});for(var i=0;i<slots.length;i++){var s=slots[i];if(assigned[s.id]>=0){var w=LEX_WORDS[s.length][assigned[s.id]];for(var p=0;p<s.length;p++)result[s.cells[p][0]][s.cells[p][1]]=w[p];}}return{success:true,letters:result,backtracks:backtracks,elapsed:elapsed,nSlots:n};}',
+'return{success:false,reason:"search-fail",backtracks:backtracks,elapsed:elapsed};}',
+
+// ── Solver with blacks ──
+'function isConnected(BLACK,SIZE){',
+'var start=null,whiteCount=0;for(var r=0;r<SIZE;r++)for(var c=0;c<SIZE;c++)if(!BLACK[r][c]){whiteCount++;if(!start)start=[r,c];}',
+'if(!start||whiteCount<=1)return true;',
+'var visited=new Set();var queue=[start];visited.add(start[0]*SIZE+start[1]);',
+'while(queue.length){var p=queue.shift(),pr=p[0],pc=p[1];var dirs=[[-1,0],[1,0],[0,-1],[0,1]];for(var d=0;d<4;d++){var nr=pr+dirs[d][0],nc=pc+dirs[d][1],key=nr*SIZE+nc;if(nr>=0&&nr<SIZE&&nc>=0&&nc<SIZE&&!BLACK[nr][nc]&&!visited.has(key)){visited.add(key);queue.push([nr,nc]);}}}',
+'return visited.size===whiteCount;}',
+
+'function hasIsolated(BLACK,SIZE){',
+'for(var r=0;r<SIZE;r++)for(var c=0;c<SIZE;c++){if(BLACK[r][c])continue;',
+'var sc=c;while(sc>0&&!BLACK[r][sc-1])sc--;var ec=c;while(ec<SIZE-1&&!BLACK[r][ec+1])ec++;var hOk=(ec-sc+1)>=2;',
+'var sr=r;while(sr>0&&!BLACK[sr-1][c])sr--;var er=r;while(er<SIZE-1&&!BLACK[er+1][c])er++;var vOk=(er-sr+1)>=2;',
+'if(!hOk&&!vOk)return true;}return false;}',
+
+'function solveWithBlacks(SIZE,BLACK,LETTERS,symmetry,timeout){',
+'var t0=performance.now();',
+'self.postMessage({type:"progress",message:"Essai sans noires supplementaires...",backtracks:0,elapsed:0});',
+'var result=solve(SIZE,BLACK,LETTERS,Math.min(8000,timeout/3));',
+'if(result.success)return Object.assign(result,{addedBlacks:[],black:BLACK});',
+
+'function scoreCandidates(black){',
+'var cands=[];for(var r=0;r<SIZE;r++)for(var c=0;c<SIZE;c++){',
+'if(black[r][c]||LETTERS[r][c])continue;',
+'var sr=SIZE-1-r,sc=SIZE-1-c;',
+'if(symmetry&&(sr!==r||sc!==c)&&(black[sr][sc]||LETTERS[sr][sc]))continue;',
+'var score=0;',
+'var hL=c,hR=c;while(hL>0&&!black[r][hL-1])hL--;while(hR<SIZE-1&&!black[r][hR+1])hR++;',
+'var vT=r,vB=r;while(vT>0&&!black[vT-1][c])vT--;while(vB<SIZE-1&&!black[vB+1][c])vB++;',
+'score+=Math.max(hR-hL+1,vB-vT+1);',
+'var hll=c-hL,hlr=hR-c,vtl=r-vT,vbl=vB-r;',
+'if(hll===1||hlr===1)score-=5;if(vtl===1||vbl===1)score-=5;',
+'cands.push({r:r,c:c,score:score});}',
+'cands.sort(function(a,b){return b.score-a.score;});return cands;}',
+
+'var maxPairs=Math.min(8,Math.floor(SIZE*SIZE*0.12));',
+'var addedBlacks=[];var currentBlack=BLACK.map(function(r){return r.slice();});',
+
+'for(var round=0;round<maxPairs;round++){',
+'if(performance.now()-t0>timeout)break;',
+'var cands=scoreCandidates(currentBlack);if(!cands.length)break;',
+'var maxTries=Math.min(cands.length,12);var found=false;',
+
+'for(var ci=0;ci<maxTries;ci++){',
+'if(performance.now()-t0>timeout)break;',
+'var cr=cands[ci].r,cc=cands[ci].c;',
+'var tryB=currentBlack.map(function(r){return r.slice();});',
+'tryB[cr][cc]=true;',
+'if(symmetry){var sr=SIZE-1-cr,sc=SIZE-1-cc;if(sr!==cr||sc!==cc)tryB[sr][sc]=true;}',
+'if(!isConnected(tryB,SIZE)||hasIsolated(tryB,SIZE))continue;',
+'var remaining=timeout-(performance.now()-t0);if(remaining<1000)break;',
+'var nb=(round+1)*(symmetry?2:1);',
+'self.postMessage({type:"progress",message:"Essai +"+nb+" noires (pos "+(ci+1)+"/"+maxTries+")...",backtracks:0,elapsed:(performance.now()-t0)/1000});',
+'var perTry=Math.min(remaining/(maxTries-ci),10000);',
+'var r2=solve(SIZE,tryB,LETTERS,perTry);',
+'if(r2.success){var added=[[cr,cc]];if(symmetry){var sr=SIZE-1-cr,sc=SIZE-1-cc;if(sr!==cr||sc!==cc)added.push([sr,sc]);}',
+'return Object.assign(r2,{black:tryB,addedBlacks:addedBlacks.concat(added),elapsed:(performance.now()-t0)/1000});}',
+'}',
+
+'if(!found){for(var ci=0;ci<cands.length;ci++){',
+'var cr=cands[ci].r,cc=cands[ci].c;',
+'var tryB=currentBlack.map(function(r){return r.slice();});',
+'tryB[cr][cc]=true;',
+'if(symmetry){var sr=SIZE-1-cr,sc=SIZE-1-cc;if(sr!==cr||sc!==cc)tryB[sr][sc]=true;}',
+'if(!isConnected(tryB,SIZE)||hasIsolated(tryB,SIZE))continue;',
+'currentBlack=tryB;addedBlacks.push([cr,cc]);',
+'if(symmetry){var sr=SIZE-1-cr,sc=SIZE-1-cc;if(sr!==cr||sc!==cc)addedBlacks.push([sr,sc]);}',
+'break;}}',
+'}',
+
+'return{success:false,reason:"no-solution-with-blacks",elapsed:(performance.now()-t0)/1000,addedBlacks:addedBlacks};}',
+
+// ── Message handler ──
+'self.onmessage=function(e){',
+'var d=e.data;',
+'if(d.type==="solve"){LEX_WORDS=d.lexWords;buildLexIndex();var r=solve(d.size,d.black,d.letters,d.timeout||30000);self.postMessage(Object.assign({type:"result"},r));}',
+'else if(d.type==="solve-with-blacks"){LEX_WORDS=d.lexWords;buildLexIndex();var r=solveWithBlacks(d.size,d.black,d.letters,d.symmetry,d.timeout||60000);self.postMessage(Object.assign({type:"result"},r));}',
+'};'
+].join('\n');
+
+let currentSolverWorker = null;
+
+function createSolverWorker() {
+  if (currentSolverWorker) currentSolverWorker.terminate();
+  const blob = new Blob([SOLVER_WORKER_CODE], {type: 'application/javascript'});
+  currentSolverWorker = new Worker(URL.createObjectURL(blob));
+  return currentSolverWorker;
+}
+
+function cancelSolver() {
+  if (currentSolverWorker) { currentSolverWorker.terminate(); currentSolverWorker = null; }
+  document.getElementById('solve-btn').disabled = false;
+  document.getElementById('solve-blacks-btn').disabled = false;
+  document.getElementById('cancel-solve-btn').style.display = 'none';
+  updateStatus();
+}
+
+function setSolverBusy(busy) {
+  document.getElementById('solve-btn').disabled = busy;
+  document.getElementById('solve-blacks-btn').disabled = busy;
+  document.getElementById('cancel-solve-btn').style.display = busy ? '' : 'none';
+}
+
+function solveFullGrid() {
+  if (!LEX_LOADED) { alert('Veuillez d\'abord charger le lexique (fichier TSV)'); return; }
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = 'Résolution en cours...';
+  setSolverBusy(true);
+
+  const worker = createSolverWorker();
+  worker.onmessage = (e) => {
+    const d = e.data;
+    if (d.type === 'progress') {
+      statusEl.textContent = 'Résolution... ' + d.backtracks + ' bt, ' + d.elapsed.toFixed(1) + 's';
+    } else if (d.type === 'result') {
+      setSolverBusy(false);
+      currentSolverWorker = null;
+      if (d.success) {
+        snapshot();
+        for (let r = 0; r < SIZE; r++)
+          for (let c = 0; c < SIZE; c++)
+            if (!BLACK[r][c]) LETTERS[r][c] = d.letters[r][c];
+        renderGrid();
+        statusEl.textContent = 'Résolu en ' + d.elapsed.toFixed(1) + 's — ' + d.backtracks + ' bt, ' + d.nSlots + ' mots';
+      } else {
+        updateStatus();
+        statusEl.textContent += ' | Échec (' + (d.elapsed||0).toFixed(1) + 's, ' + (d.backtracks||0) + ' bt). Modifiez la grille ou réduisez fréq. min.';
+      }
+    }
+  };
+  worker.onerror = (e) => {
+    setSolverBusy(false);
+    currentSolverWorker = null;
+    updateStatus();
+    statusEl.textContent += ' | Erreur worker: ' + e.message;
+  };
+  worker.postMessage({
+    type: 'solve', size: SIZE, black: BLACK, letters: LETTERS, lexWords: LEX_WORDS, timeout: 30000
+  });
+}
+
+function solveWithBlacksUI() {
+  if (!LEX_LOADED) { alert('Veuillez d\'abord charger le lexique (fichier TSV)'); return; }
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = 'Résolution avec cases noires...';
+  setSolverBusy(true);
+
+  const worker = createSolverWorker();
+  worker.onmessage = (e) => {
+    const d = e.data;
+    if (d.type === 'progress') {
+      statusEl.textContent = (d.message || 'Résolution...') + ' ' + d.backtracks + ' bt, ' + d.elapsed.toFixed(1) + 's';
+    } else if (d.type === 'result') {
+      setSolverBusy(false);
+      currentSolverWorker = null;
+      if (d.success) {
+        snapshot();
+        if (d.black) {
+          for (let r = 0; r < SIZE; r++)
+            for (let c = 0; c < SIZE; c++)
+              BLACK[r][c] = d.black[r][c];
+        }
+        for (let r = 0; r < SIZE; r++)
+          for (let c = 0; c < SIZE; c++)
+            if (!BLACK[r][c]) LETTERS[r][c] = d.letters[r][c];
+        renderGrid();
+        const nbAdded = d.addedBlacks ? d.addedBlacks.length : 0;
+        statusEl.textContent = 'Résolu en ' + d.elapsed.toFixed(1) + 's — ' + d.backtracks + ' bt, ' + d.nSlots + ' mots' +
+          (nbAdded ? ', +' + nbAdded + ' noires ajoutées' : '');
+      } else {
+        updateStatus();
+        statusEl.textContent += ' | Échec (' + (d.elapsed||0).toFixed(1) + 's). Essayez de modifier la grille.';
+      }
+    }
+  };
+  worker.onerror = (e) => {
+    setSolverBusy(false);
+    currentSolverWorker = null;
+    updateStatus();
+    statusEl.textContent += ' | Erreur worker: ' + e.message;
+  };
+  worker.postMessage({
+    type: 'solve-with-blacks', size: SIZE, black: BLACK, letters: LETTERS,
+    lexWords: LEX_WORDS, symmetry: SYMMETRY, timeout: 60000
+  });
+}
+
+// ── LLM definition generator ────────────────────────────────
+document.getElementById('def-modal').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) hideDefModal();
+});
+
+function showDefModal() {
+  document.getElementById('def-modal').classList.remove('hidden');
+  document.getElementById('def-progress').classList.add('hidden');
+  document.getElementById('def-generate-btn').disabled = false;
+  // Restore saved key if any
+  const saved = sessionStorage.getItem('llm-api-key');
+  if (saved) document.getElementById('llm-api-key').value = saved;
+}
+
+function hideDefModal() {
+  document.getElementById('def-modal').classList.add('hidden');
+}
+
+async function generateDefinitions() {
+  const apiKey = document.getElementById('llm-api-key').value.trim();
+  if (!apiKey) { alert('Clé API requise'); return; }
+  sessionStorage.setItem('llm-api-key', apiKey);
+
+  const baseUrl = document.getElementById('llm-base-url').value.trim().replace(/\/+$/, '');
+  const model = document.getElementById('llm-model').value.trim();
+  const reasoning = document.getElementById('llm-reasoning').value;
+
+  const {clues} = computeNumbering();
+  const words = [...new Set(clues.map(cl => {
+    const w = cl.cells.map(([r, c]) => LETTERS[r][c]).join('');
+    return /^[A-Z]+$/.test(w) ? w : null;
+  }).filter(Boolean))];
+
+  if (!words.length) {
+    alert('Remplissez la grille avant de générer les définitions');
+    return;
+  }
+
+  const progress = document.getElementById('def-progress');
+  const btn = document.getElementById('def-generate-btn');
+  progress.classList.remove('hidden');
+  progress.textContent = `Génération pour ${words.length} mots...`;
+  btn.disabled = true;
+
+  const prompt =
+    "Tu es un auteur de mots croisés français, spirituel et concis.\n" +
+    "Pour chaque mot ci-dessous, donne une définition courte et drôle, " +
+    "comme dans une vraie grille de mots croisés de qualité.\n" +
+    "Réponds UNIQUEMENT en JSON valide : {\"MOT\": \"définition\", ...}\n" +
+    "Pas de markdown, pas de commentaire, juste le JSON.\n\n" +
+    "Mots : " + words.join(', ');
+
+  const body = { model, messages: [{ role: 'user', content: prompt }] };
+  const modelLower = model.toLowerCase();
+  if (reasoning && reasoning !== 'none' && /o[134]/.test(modelLower)) {
+    body.reasoning_effort = reasoning;
+  }
+
+  try {
+    const resp = await fetch(baseUrl + '/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error(`HTTP ${resp.status}: ${err.slice(0, 300)}`);
+    }
+
+    const data = await resp.json();
+    let text = data.choices?.[0]?.message?.content || '';
+    text = text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+    const defs = JSON.parse(text);
+
+    // Apply definitions to DEFS
+    for (const cl of clues) {
+      const w = cl.cells.map(([r, c]) => LETTERS[r][c]).join('');
+      const def = defs[w] || defs[w.toUpperCase()] || defs[w.toLowerCase()];
+      if (def) DEFS[cl.slotKey] = def;
+    }
+
+    renderDefinitions();
+    progress.textContent = `${Object.keys(defs).length} définitions générées`;
+    btn.disabled = false;
+    setTimeout(hideDefModal, 1200);
+
+  } catch (err) {
+    progress.textContent = 'Erreur : ' + err.message;
+    progress.style.color = '#c03030';
+    btn.disabled = false;
+    setTimeout(() => { progress.style.color = ''; }, 5000);
+  }
+}
+
+// ── Lexicon file loader ─────────────────────────────────────
+document.getElementById('lex-file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('lex-status').textContent = 'Chargement...';
+  document.getElementById('lex-status').style.color = '#888';
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    LEX_RAW_TSV = ev.target.result;
+    loadLexiconFromTSV(LEX_RAW_TSV);
+    cacheLexicon(LEX_RAW_TSV);
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+// ══════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════
+initState(SIZE);
+renderGrid();
+
+// Auto-load cached lexicon
+loadCachedLexicon().then(tsv => {
+  if (tsv) {
+    LEX_RAW_TSV = tsv;
+    document.getElementById('lex-status').textContent = 'Chargement (cache)...';
+    document.getElementById('lex-status').style.color = '#888';
+    loadLexiconFromTSV(LEX_RAW_TSV);
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>
